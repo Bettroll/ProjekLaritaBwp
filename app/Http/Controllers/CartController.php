@@ -24,7 +24,10 @@ class CartController extends Controller
     }
 
     public function addToCart(Request $request) {
+        $request->validate(['product_id' => 'required|integer']);
+
         $location_id = Session::get('selected_location_id');
+        if (!$location_id) return redirect('/home')->with('error', 'Pilih lokasi dulu!');
         
         // Cek apakah produk sudah ada di keranjang
         $cart = Cart::where('user_id', Auth::id())
@@ -48,7 +51,13 @@ class CartController extends Controller
 
     // Fungsi AJAX untuk update quantity (Poin 15)
     public function updateQuantity(Request $request) {
-        $cart = Cart::find($request->cart_id);
+        $request->validate([
+            'cart_id' => 'required|integer',
+            'quantity' => 'required|integer|min:1',
+        ]);
+
+        // Hanya keranjang milik user yang sedang login
+        $cart = Cart::where('id', $request->cart_id)->where('user_id', Auth::id())->first();
         if($cart) {
             $cart->update(['quantity' => $request->quantity]);
             return response()->json(['success' => true]);
@@ -57,7 +66,7 @@ class CartController extends Controller
     }
 
     public function delete($id) {
-        Cart::destroy($id);
+        Cart::where('id', $id)->where('user_id', Auth::id())->delete();
         return back()->with('success', 'Produk dihapus dari keranjang.');
     }
 }

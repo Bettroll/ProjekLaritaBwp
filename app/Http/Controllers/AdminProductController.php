@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Product;
 use App\Models\Category;
-use Illuminate\Support\Facades\File;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class AdminProductController extends Controller
 {
@@ -23,9 +25,8 @@ class AdminProductController extends Controller
             'image' => 'required|image|mimes:jpeg,png,jpg|max:2048', // Max 2MB
         ]);
 
-        // Proses Upload Gambar
-        $imageName = time().'.'.$request->image->extension();  
-        $request->image->move(public_path('images/products'), $imageName);
+        // Upload gambar ke disk media (lokal: public/images, cloud: bucket Cloud Storage)
+        $imageName = $this->storeImage($request->file('image'));
 
         Product::create([
             'product_name' => $request->product_name,
@@ -49,13 +50,13 @@ class AdminProductController extends Controller
 
         // Cek jika ada upload gambar baru
         if ($request->hasFile('image')) {
-            // Hapus gambar lama jika ada
-            File::delete(public_path('images/products/'.$product->image));
+            $oldImage = $product->image;
+            $product->image = $this->storeImage($request->file('image'));
 
-            // Upload gambar baru
-            $imageName = time().'.'.$request->image->extension();  
-            $request->image->move(public_path('images/products'), $imageName);
-            $product->image = $imageName;
+            // Hapus gambar lama setelah gambar baru berhasil diunggah
+            if ($oldImage) {
+                $this->mediaDisk()->delete('products/'.$oldImage);
+            }
         }
 
         $product->product_name = $request->product_name;
@@ -69,5 +70,19 @@ class AdminProductController extends Controller
     public function destroy($id) {
         Product::where('id', $id)->delete(); // Ini otomatis Soft Delete
         return back()->with('success', 'Roti berhasil dihapus (Soft Delete)!');
+    }
+
+    private function mediaDisk()
+    {
+        return Storage::disk(config('filesystems.media_disk'));
+    }
+
+    /** Simpan gambar ke folder products/ dan kembalikan nama filenya. */
+    private function storeImage(UploadedFile $file): string
+    {
+        $imageName = time().'_'.Str::lower(Str::random(6)).'.'.$file->extension();
+        $this->mediaDisk()->putFileAs('products', $file, $imageName);
+
+        return $imageName;
     }
 }

@@ -30,4 +30,17 @@ class Product extends Model
     {
         return $this->hasMany(ProductLike::class, 'product_id');
     }
+
+    /**
+     * URL gambar produk ($product->image_url).
+     * Lokal: public/images/products. Cloud: MEDIA_URL (Load Balancer + Cloud CDN → bucket).
+     */
+    public function getImageUrlAttribute(): string
+    {
+        $base = config('filesystems.media_url');
+
+        return $base
+            ? rtrim($base, '/').'/products/'.$this->image
+            : asset('images/products/'.$this->image);
+    }
 }

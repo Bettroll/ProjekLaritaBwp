@@ -27,7 +27,7 @@
             <tbody>
                 @forelse($location->products as $p)
                 <tr>
-                    <td><img src="{{ asset('images/products/'.$p->image) }}" width="50" class="rounded"></td>
+                    <td><img src="{{ $p->image_url }}" width="50" class="rounded"></td>
                     <td>
                         <strong>{{ $p->product_name }}</strong><br>
                         <small class="badge bg-light text-dark border">{{ $p->category->category_name ?? '-' }}</small>

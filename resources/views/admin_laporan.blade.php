@@ -32,6 +32,14 @@
                     <a href="/admin/laporan" class="btn btn-outline-secondary w-100">Reset</a>
                 </div>
             </form>
+            <form action="/admin/laporan/ekspor" method="POST" class="mt-3 d-flex align-items-center gap-2">
+                @csrf
+                <input type="hidden" name="start_date" value="{{ request('start_date') }}">
+                <input type="hidden" name="end_date" value="{{ request('end_date') }}">
+                <input type="hidden" name="location_id" value="{{ request('location_id') }}">
+                <button type="submit" class="btn btn-success btn-sm">⬇️ Ekspor CSV (sesuai filter)</button>
+                <small class="text-muted">File dibuat di background lalu diarsipkan ke Cloud Storage.</small>
+            </form>
         </div>
     </div>
 
@@ -97,6 +105,18 @@
                     </tbody>
                 </table>
             </div>
+        </div>
+    </div>
+
+    <!-- Arsip Ekspor Laporan -->
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-body">
+            <h6 class="fw-bold mb-3">🗄️ Arsip Ekspor Laporan</h6>
+            @forelse($archives as $file)
+                <a href="/admin/laporan/unduh/{{ $file }}" class="d-block small mb-1">{{ $file }}</a>
+            @empty
+                <p class="text-muted small mb-0">Belum ada arsip. Klik "Ekspor CSV" untuk membuat laporan.</p>
+            @endforelse
         </div>
     </div>
 </div>

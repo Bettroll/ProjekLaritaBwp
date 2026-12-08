@@ -21,7 +21,7 @@
                 @foreach($products as $item)
                 <tr>
                     <td>
-                        <img src="{{ asset('images/products/'.$item->image) }}" width="70" class="rounded">
+                        <img src="{{ $item->image_url }}" width="70" class="rounded">
                     </td>
                     <td><strong>{{ $item->product_name }}</strong></td>
                     <td><span class="badge bg-info text-dark">{{ $item->category->category_name ?? 'Tanpa Kategori' }}</span></td>

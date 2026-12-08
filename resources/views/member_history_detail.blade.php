@@ -152,7 +152,7 @@
                                 <!-- Menampilkan Gambar Produk dari folder public -->
                                 <div class="bg-light rounded overflow-hidden" style="width: 70px; height: 70px;">
                                     @if($item->product->image)
-                                        <img src="{{ asset('images/products/' . $item->product->image) }}" 
+                                        <img src="{{ $item->product->image_url }}" 
                                              alt="{{ $item->product->product_name }}"
                                              style="width: 100%; height: 100%; object-fit: cover;">
                                     @else

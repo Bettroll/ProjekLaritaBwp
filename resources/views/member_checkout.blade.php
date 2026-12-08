@@ -79,7 +79,7 @@
                                 @endphp
                                 <tr>
                                     <td width="80" class="ps-3">
-                                        <img src="{{ asset('images/products/'.$item->product->image) }}" width="60" class="rounded shadow-sm">
+                                        <img src="{{ $item->product->image_url }}" width="60" class="rounded shadow-sm">
                                     </td>
                                     <td>
                                         <h6 class="mb-0 fw-bold">{{ $item->product->product_name }}</h6>

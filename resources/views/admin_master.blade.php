@@ -62,6 +62,10 @@
         <a href="/admin/laporan" class="{{ Request::is('admin/laporan*') ? 'active' : '' }}">
             📊 Laporan Penjualan
         </a>
+
+        <a href="/admin/prediksi" class="{{ Request::is('admin/prediksi*') ? 'active' : '' }}">
+            🤖 Prediksi Stok AI
+        </a>
         
         <hr class="text-secondary">
         
@@ -75,6 +79,9 @@
         <div class="col-md-10 content">
             @if(session('success'))
                 <div class="alert alert-success border-0 shadow-sm">{{ session('success') }}</div>
+            @endif
+            @if(session('error'))
+                <div class="alert alert-danger border-0 shadow-sm">{{ session('error') }}</div>
             @endif
             @yield('konten_admin')
         </div>

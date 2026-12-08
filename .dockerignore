@@ -1,0 +1,23 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+vendor
+node_modules
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/reports/*
+bootstrap/cache/*.php
+public/images/products/*
+tests
+infra
+test_bryan_last.txt
+resources/views/akun bryan.txt
+resources/views/readme.txt
+arsitektur_cloud_larita.txt
+*.log
+Dockerfile
+.dockerignore

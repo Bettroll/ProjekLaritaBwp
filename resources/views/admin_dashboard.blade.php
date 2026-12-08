@@ -44,10 +44,17 @@
     <div class="row mt-4">
         <div class="col-md-8">
             <div class="card border-0 shadow-sm p-4">
-                <h5 class="fw-bold">Aktivitas Terbaru</h5>
-                <p class="text-muted">Fitur ini akan muncul jika transaksi sudah berjalan.</p>
-                <hr>
-                <p>Silakan gunakan menu di samping untuk mengelola data master Toko Larita.</p>
+                <h5 class="fw-bold">🤖 Prediksi Stok AI {{ $latest ? '— '.\Carbon\Carbon::parse($latest)->format('d M Y') : '' }}</h5>
+                @if($latest)
+                    <p class="mb-2">
+                        <span class="badge bg-danger">{{ $ai['menipis'] ?? 0 }} menipis</span>
+                        <span class="badge bg-warning text-dark">{{ $ai['berlebih'] ?? 0 }} berlebih</span>
+                        <span class="badge bg-success">{{ $ai['aman'] ?? 0 }} aman</span>
+                    </p>
+                    <a href="/admin/prediksi" class="btn btn-sm btn-dark align-self-start">Lihat detail per cabang</a>
+                @else
+                    <p class="text-muted mb-0">Belum ada prediksi. Buka menu Prediksi Stok AI untuk menjalankannya.</p>
+                @endif
             </div>
         </div>
     </div>

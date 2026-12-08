@@ -85,26 +85,26 @@
             <div class="modal-body">
                 <div class="mb-3">
                     <label>Nama Voucher</label>
-                    <input type="text" name="voucher_name" class="form-control" placeholder="Contoh: Voucher Kilat 10%" required>
+                    <input type="text" name="voucher_name" class="form-control" value="{{ request('voucher_name') }}" placeholder="Contoh: Voucher Kilat 10%" required>
                 </div>
                 <div class="row">
                     <div class="col-md-6 mb-3">
                         <label>Diskon (%)</label>
-                        <input type="number" name="discount_percent" class="form-control" placeholder="10" required>
+                        <input type="number" name="discount_percent" class="form-control" value="{{ request('discount_percent') }}" placeholder="10" required>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label>Poin Dibutuhkan</label>
-                        <input type="number" name="points_needed" class="form-control" placeholder="100" required>
+                        <input type="number" name="points_needed" class="form-control" value="{{ request('points_needed') }}" placeholder="100" required>
                     </div>
                 </div>
                 <div class="row">
                     <div class="col-md-6 mb-3">
                         <label>Minimal Belanja (Rp)</label>
-                        <input type="number" name="min_purchase" class="form-control" placeholder="50000" required>
+                        <input type="number" name="min_purchase" class="form-control" value="{{ request('min_purchase') }}" placeholder="50000" required>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label>Kuota (Kuantitas)</label>
-                        <input type="number" name="quota" class="form-control" placeholder="10" required>
+                        <input type="number" name="quota" class="form-control" value="{{ request('quota') }}" placeholder="10" required>
                     </div>
                 </div>
             </div>
@@ -114,4 +114,12 @@
         </form>
     </div>
 </div>
+@if(request('ai'))
+<script>
+    // Dibuka dari rekomendasi Prediksi Stok AI: tampilkan form yang sudah terisi
+    document.addEventListener('DOMContentLoaded', () => {
+        new bootstrap.Modal(document.getElementById('modalTambah')).show();
+    });
+</script>
+@endif
 @endsection

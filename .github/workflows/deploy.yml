@@ -1,0 +1,66 @@
+name: Deploy Larita ke Cloud Run
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  REGION: asia-southeast2
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, redis
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  deploy:
+    needs: test
+    # Hanya push ke main, dan hanya setelah variabel GCP diisi (lihat infra/github-wif.sh)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    concurrency: deploy-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: asia-southeast2-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/larita/app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: beta
+
+      - name: Build & push image
+        run: |
+          gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
+          docker build -t $IMAGE:$GITHUB_SHA .
+          docker push $IMAGE:$GITHUB_SHA
+
+      - name: Migrate database
+        run: |
+          gcloud run jobs update larita-migrate --image $IMAGE:$GITHUB_SHA --region $REGION
+          gcloud run jobs execute larita-migrate --region $REGION --wait
+
+      - name: Deploy web, worker, forecast
+        run: |
+          gcloud run deploy larita-web --image $IMAGE:$GITHUB_SHA --region $REGION
+          gcloud run worker-pools deploy larita-worker --image $IMAGE:$GITHUB_SHA --region $REGION \
+            || gcloud beta run worker-pools deploy larita-worker --image $IMAGE:$GITHUB_SHA --region $REGION
+          gcloud run jobs update larita-forecast --image $IMAGE:$GITHUB_SHA --region $REGION
+          gcloud run jobs update larita-seed --image $IMAGE:$GITHUB_SHA --region $REGION

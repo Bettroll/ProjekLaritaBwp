@@ -40,7 +40,7 @@
                                         </td>
                                         <td>
                                             <div class="d-flex align-items-center">
-                                                <img src="{{ asset('images/products/'.$item->product->image) }}" width="60" class="rounded me-3 shadow-sm">
+                                                <img src="{{ $item->product->image_url }}" width="60" class="rounded me-3 shadow-sm">
                                                 <div>
                                                     <h6 class="mb-0 fw-bold">{{ $item->product->product_name }}</h6>
                                                     <small class="text-muted">Stok: {{ $locationData->stock }}</small>

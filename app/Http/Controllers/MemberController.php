@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 
 class MemberController extends Controller
@@ -79,89 +80,121 @@ class MemberController extends Controller
     }
 
     public function placeOrder(Request $request)
-{
-    $user = Auth::user();
-    $location_id = session('selected_location_id');
-    $cartItems = Cart::whereIn('id', $request->cart_ids)->with('product.locations')->get();
-
-    DB::transaction(function () use ($request, $user, $location_id, $cartItems) {
-        
-        // --- LOGIKA BARU UNTUK MENANGKAP INFO PENGIRIMAN ---
-        $infoPengiriman = "";
-
-        if ($request->shipping_method == 'pickup') {
-            // Jika ambil sendiri, ambil data dari form_pickup
-            $nama = $request->pickup_name ?? $user->name;
-            $jam = $request->pickup_time ?? '-';
-            $infoPengiriman = "METODE: AMBIL SENDIRI. Nama Pengambil: $nama, Estimasi Jam: $jam";
-        } else {
-            // Jika diantar, ambil data dari form_delivery
-            $alamat = $request->delivery_address ?? 'Alamat tidak diisi';
-            $penerima = $request->receiver_name ?? $user->name;
-            $waktu = $request->delivery_time ?? '-';
-            $infoPengiriman = "METODE: DIANTAR. Alamat: $alamat, Penerima: $penerima, Waktu Tiba: $waktu";
-        }
-
-        // Hitung Subtotal (sama seperti sebelumnya)
-        $subtotal = 0;
-        foreach($cartItems as $item) {
-            $price = $item->product->locations->where('id', $location_id)->first()->pivot->price;
-            $subtotal += ($price * $item->quantity);
-        }
-
-        // Hitung Diskon Voucher (sama seperti sebelumnya)
-        $discount = 0;
-        if ($request->voucher_id) {
-            $voucher = \App\Models\Voucher::find($request->voucher_id);
-            if ($subtotal >= $voucher->min_purchase) {
-                $discount = ($subtotal * $voucher->discount_percent) / 100;
-                $user->vouchers()->updateExistingPivot($request->voucher_id, ['is_used' => 1]);
-            }
-        }
-
-        $shipping = ($request->shipping_method == 'delivery') ? 10000 : 0;
-        $totalFinal = $subtotal + $shipping - $discount;
-
-        // 1. SIMPAN TRANSAKSI
-        $transaction = Transaction::create([
-            'user_id' => $user->id,
-            'location_id' => $location_id,
-            'invoice_number' => 'INV-' . time(),
-            'total_price' => $subtotal,
-            'discount_amount' => $discount,
-            'final_price' => $totalFinal,
-            'shipping_method' => $request->shipping_method,
-            'shipping_details' => $infoPengiriman, // <-- SEKARANG SUDAH ADA ISINYA
-            'status' => 'pending',
-            'points_earned' => floor($totalFinal / 1000),
+    {
+        $request->validate([
+            'cart_ids'        => 'required|array|min:1',
+            'cart_ids.*'      => 'integer',
+            'shipping_method' => 'required|in:pickup,delivery',
+            'voucher_id'      => 'nullable|integer',
         ]);
 
-        // ... (Simpan Detail & Potong Stok tetap sama seperti kode sebelumnya) ...
-        foreach($cartItems as $item) {
-            $price = $item->product->locations->where('id', $location_id)->first()->pivot->price;
-            TransactionDetail::create([
-                'transaction_id' => $transaction->id,
-                'product_id' => $item->product_id,
-                'price_at_purchase' => $price,
-                'quantity' => $item->quantity,
-                'subtotal' => $price * $item->quantity
-            ]);
+        $user       = Auth::user();
+        $locationId = session('selected_location_id');
 
-            // Potong Stok
-            $location = \App\Models\Location::find($location_id);
-            $currentStock = $location->products()->where('product_id', $item->product_id)->first()->pivot->stock;
-            $location->products()->updateExistingPivot($item->product_id, [
-                'stock' => $currentStock - $item->quantity
-            ]);
+        // Hanya keranjang milik user ini, di cabang yang sedang dipilih
+        $cartItems = Cart::whereIn('id', $request->cart_ids)
+            ->where('user_id', $user->id)
+            ->where('location_id', $locationId)
+            ->with('product')
+            ->get();
+
+        if (! $locationId || $cartItems->isEmpty()) {
+            return redirect('/keranjang')->with('error', 'Keranjang tidak valid. Silakan pilih produk lagi.');
         }
 
-        $user->points += $transaction->points_earned;
-        $user->save();
-        Cart::whereIn('id', $request->cart_ids)->delete();
-    });
+        try {
+            DB::transaction(function () use ($request, $user, $locationId, $cartItems) {
+                // 1. Kunci baris stok: checkout lain (di instance mana pun) menunggu sampai transaksi ini selesai
+                $stocks = DB::table('location_product')
+                    ->where('location_id', $locationId)
+                    ->whereIn('product_id', $cartItems->pluck('product_id'))
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('product_id');
 
-    return redirect('/home')->with('order_success', true);
-}
+                $subtotal = 0;
+                foreach ($cartItems as $item) {
+                    $row = $stocks->get($item->product_id);
+                    if (! $row || $row->stock < $item->quantity) {
+                        $nama = $item->product->product_name ?? 'produk';
+                        throw new \DomainException("Stok {$nama} tidak mencukupi.");
+                    }
+                    $subtotal += $row->price * $item->quantity;
+                }
+
+                // 2. Voucher hanya boleh milik user ini dan belum dipakai
+                $discount = 0;
+                if ($request->voucher_id) {
+                    $voucher = $user->vouchers()
+                        ->wherePivot('is_used', 0)
+                        ->where('vouchers.id', $request->voucher_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($voucher && $subtotal >= $voucher->min_purchase) {
+                        $discount = ($subtotal * $voucher->discount_percent) / 100;
+                        $user->vouchers()->updateExistingPivot($voucher->id, ['is_used' => 1]);
+                    }
+                }
+
+                $shipping   = $request->shipping_method === 'delivery' ? 10000 : 0;
+                $totalFinal = $subtotal + $shipping - $discount;
+
+                // 3. Nomor invoice unik walau dua pesanan terjadi di detik yang sama
+                $transaction = Transaction::create([
+                    'user_id'          => $user->id,
+                    'location_id'      => $locationId,
+                    'invoice_number'   => 'INV-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
+                    'total_price'      => $subtotal,
+                    'discount_amount'  => $discount,
+                    'final_price'      => $totalFinal,
+                    'shipping_method'  => $request->shipping_method,
+                    'shipping_details' => $this->buildShippingInfo($request, $user),
+                    'status'           => 'pending',
+                    'points_earned'    => (int) floor($totalFinal / 1000),
+                ]);
+
+                foreach ($cartItems as $item) {
+                    $price = $stocks->get($item->product_id)->price;
+
+                    TransactionDetail::create([
+                        'transaction_id'    => $transaction->id,
+                        'product_id'        => $item->product_id,
+                        'price_at_purchase' => $price,
+                        'quantity'          => $item->quantity,
+                        'subtotal'          => $price * $item->quantity,
+                    ]);
+
+                    // Potong stok secara atomik
+                    DB::table('location_product')
+                        ->where('location_id', $locationId)
+                        ->where('product_id', $item->product_id)
+                        ->decrement('stock', $item->quantity);
+                }
+
+                $user->increment('points', $transaction->points_earned);
+                Cart::whereIn('id', $cartItems->pluck('id'))->delete();
+            });
+        } catch (\DomainException $e) {
+            return redirect('/keranjang')->with('error', $e->getMessage());
+        }
+
+        return redirect('/home')->with('order_success', true);
+    }
+
+    private function buildShippingInfo(Request $request, $user): string
+    {
+        if ($request->shipping_method === 'pickup') {
+            $nama = $request->pickup_name ?? $user->name;
+            $jam  = $request->pickup_time ?? '-';
+            return "METODE: AMBIL SENDIRI. Nama Pengambil: $nama, Estimasi Jam: $jam";
+        }
+
+        $alamat   = $request->delivery_address ?? 'Alamat tidak diisi';
+        $penerima = $request->receiver_name ?? $user->name;
+        $waktu    = $request->delivery_time ?? '-';
+        return "METODE: DIANTAR. Alamat: $alamat, Penerima: $penerima, Waktu Tiba: $waktu";
+    }
 
     public function history(Request $request)
     {

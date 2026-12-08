@@ -1,27 +1,40 @@
-FROM php:8.3-apache
+# Satu image untuk semua komponen Cloud Run:
+#   web     -> Nginx + PHP-FPM (larita-web)
+#   worker  -> php artisan queue:work (larita-worker)
+#   lainnya -> dijalankan langsung, mis. "php artisan migrate --force" (Cloud Run Job)
+FROM php:8.5-fpm
 
-# Install ekstensi PHP standar Laravel
-RUN apt-get update && apt-get install -y \
-    libpng-dev libonig-dev libxml2-dev zip unzip git curl \
-    && docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd
+# Paket sistem: Nginx + Supervisor (menjalankan Nginx dan PHP-FPM bersamaan)
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends nginx supervisor unzip \
+ && rm -rf /var/lib/apt/lists/*
 
-# Aktifkan mod_rewrite & arahkan DocumentRoot ke folder /public
-RUN a2enmod rewrite
-ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
-RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
-RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
+# Ekstensi PHP (redis = phpredis untuk Memorystore, pcntl = timeout queue worker)
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
+RUN install-php-extensions pdo_mysql redis opcache bcmath zip pcntl intl
 
-# Ubah port Apache menjadi 8080 (wajib untuk Cloud Run)
-RUN sed -i 's/80/8080/g' /etc/apache2/sites-available/000-default.conf /etc/apache2/ports.conf
-
-# Install Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
+
+# Install dependency dulu agar layer ini di-cache saat hanya kode yang berubah
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --no-progress
+
 COPY . .
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views \
+        storage/logs storage/app/reports bootstrap/cache \
+ && composer dump-autoload --optimize --no-dev \
+ && chown -R www-data:www-data storage bootstrap/cache
 
-# Install dependensi & atur izin akses folder storage
-RUN composer install --no-dev --optimize-autoloader
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+COPY docker/nginx.conf /etc/nginx/sites-available/default
+COPY docker/supervisord.conf /etc/supervisor/supervisord.conf
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-larita.ini
+COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-larita.conf
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint && chmod +x /usr/local/bin/entrypoint
 
+ENV PORT=8080
 EXPOSE 8080
+ENTRYPOINT ["entrypoint"]
+CMD ["web"]

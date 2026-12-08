@@ -57,7 +57,7 @@
             @endphp
             <div class="col-md-3 mb-4">
                 <div class="card h-100 product-card">
-                    <img src="{{ asset('images/products/'.$p->image) }}" class="card-img-top p-2 rounded" style="height: 180px; object-fit: cover;">
+                    <img src="{{ $p->image_url }}" class="card-img-top p-2 rounded" style="height: 180px; object-fit: cover;">
                     <div class="card-body">
                         <h6 class="fw-bold mb-1">{{ $p->product_name }}</h6>
                         <p class="small text-muted mb-2">{{ Str::limit($p->description, 40) }}</p>

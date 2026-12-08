@@ -10,6 +10,7 @@ use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminStockController;
 use App\Http\Controllers\AdminVoucherController;
 use App\Http\Controllers\AdminOrderController;
+use App\Http\Controllers\AdminForecastController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\MemberVoucherController;
 
@@ -92,4 +93,11 @@ Route::middleware(['role:admin'])->group(function () {
     Route::post('/admin/pesanan/status/{id}', [AdminOrderController::class, 'updateStatus']);
     Route::get('/admin/pesanan/detail/{id}', [AdminOrderController::class, 'show']);
     Route::get('/admin/laporan', [AdminReportController::class, 'index']);
+    Route::post('/admin/laporan/ekspor', [AdminReportController::class, 'export']);
+    Route::get('/admin/laporan/unduh/{file}', [AdminReportController::class, 'download']);
+
+    // Prediksi Stok AI (Vertex AI / Gemini)
+    Route::get('/admin/prediksi', [AdminForecastController::class, 'index']);
+    Route::post('/admin/prediksi/jalankan', [AdminForecastController::class, 'run']);
+    Route::get('/admin/prediksi/voucher/{id}', [AdminForecastController::class, 'voucherDraft']);
 });

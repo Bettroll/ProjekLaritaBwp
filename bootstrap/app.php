@@ -11,7 +11,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Percayai header X-Forwarded-* dari Cloud Load Balancing / Cloud Run,
+        // supaya url() dan asset() menghasilkan https:// (bukan http://).
+        $middleware->trustProxies(at: '*');
+
         // TAMBAHKAN KODE INI UNTUK MENDAFTARKAN MIDDLEWARE ROLE
         $middleware->alias([
             'role' => \App\Http\Middleware\CekRole::class,
